@@ -1,0 +1,35 @@
+# 已编译的 OpenContexts
+
+[下载 OpenContexts 通用版 ZIP](https://github.com/apawn/open-contexts/raw/refs/heads/main/archive/OpenContexts-apawn-20261127-universal.zip)
+
+- 构建日期：2026-11-27（Asia/Shanghai）。
+- 架构：Universal，包含 Apple Silicon（arm64）和 Intel（x86_64）。
+- 最低系统版本：macOS 13.0。
+- App 版本：0.7.0，包含 apawn 定制功能。
+- 源码提交：`d23009addceb4301c97a5a5ca85bc0251eb516e2`。
+- 签名：Ad-hoc 本地签名，未进行 Developer ID 签名或苹果公证。
+
+## 安装
+
+1. 下载并解压 ZIP，将 `OpenContexts.app` 拖到“应用程序”。已有旧版时，先退出旧版再替换。
+2. 双击打开。如果提示无法验证开发者，确认下载来源是本仓库后，可到“系统设置 → 隐私与安全性”选择“仍要打开”。参见 [Apple 官方说明](https://support.apple.com/en-us/102445)。
+3. 按 App 提示授予“辅助功能”权限。另一台电脑上的权限需要单独授予，设置也不会随安装包同步。
+
+应用内的手动更新入口仍指向上游原版，可能覆盖定制功能；定制版更新请使用本仓库的安装包。
+
+## 校验与重新构建
+
+`SHA256SUMS` 提供安装包校验值。在此目录运行：
+
+```sh
+shasum -a 256 -c SHA256SUMS
+```
+
+构建命令（在仓库根目录）：
+
+```sh
+APP_ARCH=universal SIGNING_MODE=adhoc scripts/build-app.sh release
+ditto -c -k --sequesterRsrc --keepParent dist/OpenContexts.app archive/OpenContexts-apawn-20261127-universal.zip
+```
+
+ZIP 保留 App 内部框架符号链接、资源和可执行文件权限，不包含本机配置、授权或用户数据。
