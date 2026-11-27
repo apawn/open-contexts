@@ -1,6 +1,6 @@
 # 已编译的 OpenContexts
 
-[下载 OpenContexts 通用版 ZIP](https://github.com/apawn/open-contexts/raw/refs/heads/main/archive/OpenContexts-apawn-20261127-universal.zip)
+[下载 OpenContexts 通用版 ZIP](https://github.com/apawn/open-contexts/releases/download/apawn-20261127/OpenContexts-apawn-20261127-universal.zip)
 
 - 构建日期：2026-11-27（Asia/Shanghai）。
 - 架构：Universal，包含 Apple Silicon（arm64）和 Intel（x86_64）。
@@ -19,7 +19,7 @@
 
 ## 校验与重新构建
 
-`SHA256SUMS` 提供安装包校验值。在此目录运行：
+Release 附件中的 `SHA256SUMS` 提供安装包校验值。将它与 ZIP 下载到同一目录后运行：
 
 ```sh
 shasum -a 256 -c SHA256SUMS
@@ -29,7 +29,7 @@ shasum -a 256 -c SHA256SUMS
 
 ```sh
 APP_ARCH=universal SIGNING_MODE=adhoc scripts/build-app.sh release
-ditto -c -k --sequesterRsrc --keepParent dist/OpenContexts.app archive/OpenContexts-apawn-20261127-universal.zip
+ditto -c -k --sequesterRsrc --keepParent dist/OpenContexts.app dist/OpenContexts-apawn-20261127-universal.zip
 ```
 
 ZIP 保留 App 内部框架符号链接、资源和可执行文件权限，不包含本机配置、授权或用户数据。

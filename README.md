@@ -10,7 +10,7 @@
 
 ![定制侧栏（模拟窗口）](docs/previews/sidebar.png)
 
-使用与构建：[定制说明](docs/kitty-sidebar.md)。[下载编译好的通用版 App](archive/README.md)，支持 Apple Silicon / Intel、macOS 13+，无需编译；下方保留的上游下载、官网及发布说明指向原版，不包含这些定制。应用的手动更新入口也仍连接上游，更新会覆盖定制版。
+使用与构建：[定制说明](docs/kitty-sidebar.md)。[下载编译好的通用版 App](https://github.com/apawn/open-contexts/releases/tag/apawn-20261127)（[安装说明](docs/install.md)），支持 Apple Silicon / Intel、macOS 13+，无需编译；下方保留的上游下载、官网及发布说明指向原版，不包含这些定制。应用的手动更新入口也仍连接上游，更新会覆盖定制版。
 
 ```sh
 git clone https://github.com/apawn/open-contexts.git
