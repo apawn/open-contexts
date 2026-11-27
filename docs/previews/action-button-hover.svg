@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="310" viewBox="0 0 440 310">
+<rect width="440" height="310" rx="20" fill="#f5f6f8"/>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}</style>
+<text x="28" y="35" font-size="17" fill="#25272c" font-weight="600">退出按钮移到 × 右侧 · 动画模拟</text>
+<defs>
+<g id="close" stroke="white" stroke-width="3.2" stroke-linecap="round"><path d="M-5 -5L5 5M5 -5L-5 5"/></g>
+<g id="power" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round"><path d="M0 -8V0M-5 -5a8 8 0 1 0 10 0"/></g>
+<g id="content"><rect x="49" y="11" width="28" height="28" rx="7" fill="white"/><path d="M56 20h14v3h-10v4h9v3h-13z" fill="#2997b9"/><text x="90" y="32" font-size="21">Microsoft Edge</text></g>
+</defs>
+<text x="28" y="70" font-size="13" fill="#626873">平时：操作隐藏，标题靠左</text>
+<g transform="translate(28,84)"><rect width="384" height="50" rx="12" fill="#e9edf0"/><use href="#content" fill="#363c42"/></g>
+<text x="28" y="174" font-size="13" fill="#626873">悬停：内容轻滑让位，电源图标出现</text>
+<g transform="translate(28,188)">
+<rect width="384" height="50" rx="12" fill="#5097f7"/>
+<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.2;.245;.7;.745;1" dur="4s" repeatCount="indefinite"/><use href="#close" transform="translate(20,25)"/></g>
+<g><animateTransform attributeName="transform" type="translate" values="0 0;0 0;44 0;44 0;0 0;0 0" keyTimes="0;.2;.245;.7;.745;1" dur="4s" repeatCount="indefinite" calcMode="spline" keySplines="0 0 1 1;.42 0 .58 1;0 0 1 1;.42 0 .58 1;0 0 1 1"/><use href="#content" fill="white"/></g>
+<g opacity="0"><animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;.2;.245;.7;.745;1" dur="4s" repeatCount="indefinite"/><rect x="44" y="9" width="32" height="32" rx="10" fill="black" fill-opacity=".14"/><use href="#power" transform="translate(60,25)"/></g>
+</g>
+<text x="28" y="280" font-size="12" fill="#737982">两枚按钮仍保留独立的圆角悬停底色</text>
+</svg>

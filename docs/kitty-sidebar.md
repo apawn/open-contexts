@@ -1,0 +1,126 @@
+# Kitty 悬浮侧栏（本地定制）
+
+仓库：`https://github.com/apawn/open-contexts`
+
+上游来源：`https://github.com/zshnb/open-contexts`
+
+分支：`main`，独立 Git 历史；提交作者 `apawn`
+
+## 使用
+
+- 默认开启 Kitty 悬浮侧栏并保持完整宽度，鼠标离开也不收起。需要时可以在设置中选择“悬停时显示”，再使用 12 pt 细条和约 0.18 秒的向右展开动画。macOS 的逻辑点在 Retina 屏幕上对应多个物理像素。
+- Kitty 放在侧栏左上角的圆角处，主体露出矩形外，爪子轻搭边缘；不额外占用标题栏，列表沿用原有间距。贴图保持原位，仅左耳随微风连续起伏：约 3 秒一次摆动，12 秒内风力渐强渐弱，带少许回弹；摆幅约为初版的两倍。开启系统“减少动态效果”后停止动画。露在外面的部分也能拖动侧栏，悬停其上不会收起。
+- 拖动范围是该侧栏所属显示器的可见区域。左边缘固定，预留向右展开的空间。每块显示器分别保存位置，列表长度变化时优先保留顶部位置。
+- 顶部只保留 Kitty。通过菜单栏 → 设置 → 侧栏，调节不透明度（25%–100%，实时保存）或重置位置。多显示器下可选择要调整的显示器。折叠细条至少保持 65% 不透明，便于再次找到。
+- 默认背景为水杉输入法当前的“海岸微风”图片，采用同样的 24% 淡背景效果。设置 → 侧栏 → 背景图可选择海岸微风、无背景图，或导入自定义图片。导入的图片会复制到 `~/Library/Application Support/OpenContexts/Backgrounds`，以后不依赖原文件位置。
+- 悬浮侧栏隐藏所有分组名称和“新增分组”按钮，有窗口的组之间显示 1 pt 细分隔线（上下留白合计 9 pt）；第一组上方不画线，空组不占位。已有分组与窗口归属保留。
+- 悬停窗口行时左侧出现 9 pt 加粗的小 ×，保留 16 × 20 pt 点击区域，只关闭该行对应窗口；应用有未保存内容时仍由原应用处理保存提示。不支持关闭的窗口显示禁用按钮。
+- 悬停窗口行时，在左侧 × 的右边显示小电源图标，正常退出该窗口所属的应用进程（包括其他 Space 的窗口）；提示文字注明“所有窗口”。使用系统正常退出请求，保留原应用的保存提示，不强制结束进程。按钮保留独立点击范围；悬停时应用图标和标题用 0.18 秒动画向右移动 22 pt，让出电源按钮的位置，移开后收回。开启“减少动态效果”时直接切换。退出后失效的目标会禁用。
+- 同一进程的窗口在各自分组内相邻，保留进程首次出现顺序和进程内原顺序。手动分组优先，窗口不会自动跨组移动。拖动排序也会遵守进程相邻规则。
+- 设置 → 侧栏中关闭“Kitty 悬浮侧栏”即可恢复原先贴边模式。Kitty 模式遵循“始终显示 / 悬停时显示 / 隐藏”设置，侧栏快捷键仍有效。底部横栏保留原布局。
+- 修改“侧栏位置”或“垂直对齐”会重置拖动位置；普通重启不会重置。屏幕可见区域变化时会重新限制边界。
+
+## 当前迭代方式（2026-11-27）
+
+用户要求后续需求先修改源码并提供模拟效果，待整批需求完成后再统一测试和安装。后续小改动继续累积，除非用户要求构建运行。用户本次已明确要求构建运行，以下积累改动已完成统一验证和安装。
+
+待统一验证：关闭和退出按钮均已接入独立圆角 hover 底色，16 pt 方形、5 pt 圆角，悬停黑色 14% 叠加、按下 24%；保留原图标大小和点击范围，禁用时不显示交互底色。最新源码已将退出按钮移到左侧 × 右边，并加入标题和图标右移、按钮淡入动画。这些改动现已随 17:31 的崩溃修复版本安装。
+
+## 本地构建与验证
+
+```sh
+swift test
+SIGNING_MODE=adhoc scripts/build-app.sh release
+./dist/OpenContexts.app/Contents/MacOS/OpenContexts --self-check
+./dist/OpenContexts.app/Contents/MacOS/OpenContexts --ui-self-check
+```
+
+产物：`dist/OpenContexts.app`。这是本地 ad-hoc 签名版本。运行定制版前退出已有 Open Contexts；签名变化后 macOS 可能需要重新授予辅助功能权限。官方更新会替换本地定制代码。
+
+UI 自检使用隔离的 UserDefaults 和模拟窗口，不关闭用户窗口；覆盖真实按钮 target/action、不可关闭窗口、展开/折叠、设置页滑块与侧栏实时同步、位置保存和资源加载。可设置 `OPENCONTEXTS_UI_SNAPSHOT=/absolute/path.png` 输出自检侧栏图片。
+
+## 实现入口
+
+- `SidebarControls.swift`：独立透明贴图子窗口、Kitty 局部耳朵动画与拖拽、不透明度面板、按显示器保存的设置。
+- `Panels.swift`：左锚定收放、拖动、窗口行关闭按钮、UI 自检。
+- `FloatingSidebarLayout.swift`：屏幕边界与折叠/展开几何。
+- `SidebarWindowOrder.swift`：按进程稳定聚合窗口。
+- `AppController.swift`：将进程相邻排序接入每个分组。
+
+## 图片来源
+
+`Sources/OpenContexts/Resources/KittyHandle.png` 通过 OpenAI `image_gen.imagegen` 生成透明 PNG，使用 SpriteKit 的局部网格动画只让左耳摆动，脸、蝴蝶结和爪子保持不动（应用内不是整张 GIF 播放）。生成提示词：
+
+> Create one small adorable Hello Kitty sticker asset for a personal macOS sidebar drag handle. Hello Kitty recognizable white cat face, black oval eyes, tiny yellow oval nose, three whiskers on each side, no mouth, pink-red bow on her left ear (viewer right). Head and two tiny white paws peeking over an invisible edge, centered composition, bold smooth charcoal outlines, flat vector-like kawaii illustration readable at 32 pixels, gentle pink accents. Single isolated sticker filling most of a square canvas with a little padding. Truly transparent background, no shadows outside the character, no text, no frame, no additional objects. Final image is a UI asset to save into the local project.
+
+## 本次验证结果（2026-11-27）
+
+- `swift test`：104 项测试全部通过，含屏幕边界、顶部锚点、进程稳定排序、外露贴图边界和耳朵局部动画测试。
+- Release 构建成功，产物为 Apple Silicon arm64。
+- 打包产物 `--self-check` 与 `--ui-self-check` 均返回 0。
+- `codesign --verify --deep --strict` 与 `git diff --check` 通过。
+- 已检查 UI 自检输出的侧栏图片：`dist/kitty-sidebar-preview.png`（模拟窗口），并导出同一局部变形的 GIF 预览。
+- 已按用户要求替换 `/Applications/OpenContexts.app` 并启动；辅助功能授权已重新登记，应用显示 Granted / Running。
+- 原版应用、设置和分组备份：`backups/20261127-155549`。
+
+局部动画 API 参考：[Apple SKWarpGeometryGrid](https://developer.apple.com/documentation/spritekit/skwarpgeometrygrid)。原始 PNG 未修改。
+
+## 海岸背景原图
+
+原样复制自本机水杉正在使用的皮肤：`~/Library/Application Support/app.msime.macos/skins/coastal-breeze-local/shoreline.jpg`。
+仓库资源：`Sources/OpenContexts/Resources/CoastalBreeze.jpg`，SHA-256 与原文件一致。保留了原有 Kitty 素材 `Sources/OpenContexts/Resources/KittyHandle.png`。
+
+## 海岸背景版本安装（2026-11-27 16:12）
+
+- 已替换并启动 `/Applications/OpenContexts.app`，辅助功能显示 Granted / Running。
+- 已在实际设置页确认 Always visible 与 Coastal Breeze 为选中状态。
+- 本次 Release 构建及打包自检通过；界面自检验证背景导入、切换、隐藏未分组标题与始终展开。
+- 上一版应用、偏好与分组备份：`backups/20261127-161231`；最初的原版备份仍保留。
+
+## 微风耳朵动画更新（2026-11-27 16:16）
+
+- 增大局部摆幅，采用连续 12 秒风力变化曲线，约 3 秒一轮轻摆，去掉静止等待。
+- Release 构建、打包自检、界面局部渲染自检与 5 项 FloatingSidebarTests 通过。
+- 已替换安装并重启，窗口列表正常显示；上一版备份：`backups/20261127-161651`。
+- 动画预览：`dist/kitty-breeze-preview.gif`。
+
+## 简洁分组显示（2026-11-27 16:22）
+
+- 隐藏悬浮侧栏所有分组标题与新增分组按钮，以细分隔线区分非空组。
+- Release 构建、打包自检、UI 自检通过；已安装并恢复原有辅助功能授权，实际界面确认无分组名和新增入口、细线显示正常。
+- 上一版应用及设置备份：`backups/20261127-162242`。
+
+## 关闭按钮样式（2026-11-27 16:26）
+
+- 关闭符号改为 9 pt heavy 小号 ×，居中呈现，保持原有 16 × 20 pt 点击区域。
+- Release 构建及打包自检、UI 自检通过（含关闭 target/action 与禁用状态）；已替换并重启，辅助功能恢复后窗口列表正常显示。
+- 上一版备份：`backups/20261127-162644`。
+
+## 每行应用退出按钮（2026-11-27 16:34）
+
+- 悬停窗口行时，右侧显示 10 pt semibold 电源符号，20 × 20 pt 点击区域；左右操作互不重叠，标题始终预留空间。
+- 使用 NSRunningApplication.terminate() 请求正常退出对应进程，保留应用保存提示；不使用强制结束。
+- Release 构建、打包自检与最终产物 UI 自检通过，覆盖退出按钮 target/action、PID 路由、禁用后重新检查、命中区域及窗口关闭独立性。验证使用模拟退出回调，未退出用户应用。
+- 已替换、恢复已有辅助功能授权并重启，窗口列表正常显示；上一版备份：`backups/20261127-163400`。
+
+## 待统一验证：左侧退出按钮与让位动画
+
+- × 固定在左侧，电源按钮紧邻其右侧；悬停行时图标和标题右移 22 pt，电源按钮淡入，移开后内容回位。
+- 按钮独立的圆角 hover 背景保留；不再占用右侧标题空间。
+- 按用户要求，仅修改源码和模拟预览，未构建、运行测试或替换已安装应用。
+
+## 待统一验证：动画代理崩溃修复
+
+已根据两次运行崩溃报告及匹配 UUID 的反汇编，将 SidebarPanel.setFrame 标记为 dynamic，纠正 animator 代理被直接传入 Swift override 的调用路径。尚未构建、回归或安装。详细证据与验证计划见 [崩溃排查](crash-20261127-animation-proxy.md)。
+
+## 统一构建安装完成（2026-11-27 17:31）
+
+用户明确要求构建运行后，已完成 Release、104 项核心测试与打包 UI 自检；崩溃路径反汇编确认使用 objc_msgSend。按钮圆角底色、退出按钮左移至 × 右侧、标题让位动画均已包含。系统授权恢复，实际侧栏正常显示。上一版应用和配置备份：`backups/20261127-173109`。
+
+## 上下留白对齐（已验证）
+
+悬浮侧栏顶部留白从 6 pt 调为 18 pt，与底部 6 pt 内边距加 12 pt 隐形拖放区域的合计高度一致。面板自然高度同步增加 12 pt，行间距保持不变。Release 构建、104 项核心测试、打包 UI 自检通过；已验证首尾窗口行的实际留白一致。此轮未替换本机安装版本。
+
+## 公有仓库准备
+
+仓库使用独立 Git 历史，作者为 `apawn <13815338+apawn@users.noreply.github.com>`。已修正动画自检的固定等待问题，改为在有界时间内等待窗口到达目标位置。构建、104 项核心测试与最终产物 UI 自检通过。上游 Git 元数据保存在本地忽略的 `backups/` 下；上游许可证及来源说明保留。
