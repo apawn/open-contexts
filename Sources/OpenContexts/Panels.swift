@@ -1195,7 +1195,9 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
         saveFloatingPosition(topLeft: CGPoint(x: area.midX, y: area.maxY - 24), in: area)
         layoutPanel()
         settle()
-        guard abs(frame.minX - area.midX) < 0.5 else { return fail("drag position was not applied") }
+        // An odd-width visible frame (for example, with a side Dock) has a
+        // half-point midpoint that AppKit may round to the screen pixel grid.
+        guard abs(frame.minX - area.midX) <= 0.5 else { return fail("drag position was not applied") }
         // A growing list should keep the saved top edge, and retain the new position.
         let savedTop = frame.maxY
         update(groups: groups, windowsByGroup: [GroupStore.ungroupedID: Array(windows.prefix(1))],
