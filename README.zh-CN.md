@@ -1,4 +1,4 @@
-> 本仓库为 [apawn 定制版](README.md)，[直接下载定制版](https://github.com/apawn/open-contexts/releases/tag/apawn-20261130)，支持两屏窗口在同一侧栏上下分段。安装见 [安装说明](docs/install.md)，功能及构建方式见 [定制说明](docs/kitty-sidebar.md)。下方为保留的上游介绍，原版下载不包含定制功能。
+> 本仓库为 [apawn 定制版](README.md)，[直接下载定制版](https://github.com/apawn/open-contexts/releases/tag/apawn-20261130-2)，支持两屏窗口在同一侧栏上下分段。安装见 [安装说明](docs/install.md)，功能及构建方式见 [定制说明](docs/kitty-sidebar.md)。下方为保留的上游介绍，原版下载不包含定制功能。
 
 [English](README.md) | **简体中文**
 

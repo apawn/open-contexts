@@ -38,6 +38,8 @@ public enum SidebarDisplay {
     }
 
     /// Display sections are presentation-only; saved user groups keep their original IDs.
+    /// Pass the saved order without grouping processes first: a process on another
+    /// display must not pull its local windows ahead of a manually reordered row.
     public static func presentation(groups: [WindowGroup], windowsByGroup: [String: [WindowInfo]],
                                     displayOrder: [UInt32], showUngrouped: Bool) -> SidebarDisplayPresentation {
         let sourceGroups = groups.filter { showUngrouped || $0.id != GroupStore.ungroupedID }

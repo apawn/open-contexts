@@ -119,4 +119,41 @@ final class SidebarDisplayTests: XCTestCase {
         XCTAssertEqual(sections([]), [])
     }
 
+    func testDraggingBeforeProcessSharedByBothDisplaysSurvivesRefreshAndRestart() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fileURL = directory.appendingPathComponent("groups.json")
+        let store = GroupStore(fileURL: fileURL)
+        let windows = [window("chat-left", display: 1, pid: 10),
+                       window("chat-right", display: 2, pid: 10),
+                       window("edge", display: 2, pid: 20),
+                       window("edge-other", display: 2, pid: 20)]
+        store.reconcile(windows)
+        func presentation(_ source: GroupStore) -> SidebarDisplayPresentation {
+            SidebarDisplay.presentation(groups: source.groups,
+                windowsByGroup: Dictionary(uniqueKeysWithValues: source.groups.map {
+                    ($0.id, source.windows(in: $0.id))
+                }), displayOrder: [1, 2], showUngrouped: true)
+        }
+        let before = presentation(store)
+        let rightSection = try XCTUnwrap(before.groups.last?.id)
+        var preview = before.windowsByGroup.mapValues { $0.map(\.id) }
+        preview[rightSection] = ["edge", "chat-right", "edge-other"]
+        store.moveWindow(id: "edge", to: GroupStore.ungroupedID, before: "chat-right",
+                         visibleOrderByGroup: before.sourceOrder(from: preview))
+
+        func assertOrder(_ source: GroupStore, line: UInt = #line) {
+            let result = presentation(source)
+            XCTAssertEqual(result.groups.map { result.windowsByGroup[$0.id, default: []].map(\.id) },
+                           [["chat-left"], ["edge", "edge-other", "chat-right"]], line: line)
+        }
+        assertOrder(store)
+        store.updateLiveWindows(windows.reversed())
+        assertOrder(store)
+        let restored = GroupStore(fileURL: fileURL)
+        restored.reconcile(windows.reversed())
+        assertOrder(restored)
+    }
+
 }

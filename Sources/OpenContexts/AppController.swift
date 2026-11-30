@@ -194,8 +194,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func updateSidebars() {
-        let windowsByGroup = Dictionary(uniqueKeysWithValues: groupStore.groups.map {
-            ($0.id, SidebarWindowOrder.keepingProcessesTogether(groupStore.windows(in: $0.id).filter(\.isOnCurrentSpace)))
+        var windowsByGroup = Dictionary(uniqueKeysWithValues: groupStore.groups.map {
+            ($0.id, groupStore.windows(in: $0.id).filter(\.isOnCurrentSpace))
         })
         if settings.kittySidebarEnabled && settings.sidebarPosition != .bottom {
             // Use the same physical display order in every sidebar: left to right, then top to bottom.
@@ -209,6 +209,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 displayOrder: displayOrder, showUngrouped: settings.showUngrouped)
         } else {
             sidebarPresentation = nil
+            windowsByGroup = windowsByGroup.mapValues(SidebarWindowOrder.keepingProcessesTogether)
         }
         for (id, panel) in sidebars {
             panel.update(
