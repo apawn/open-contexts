@@ -8,6 +8,7 @@ public struct WindowInfo: Identifiable, Equatable {
     public var documentURL: String?
     public let processID: Int32
     public var space: WindowSpace?
+    public var displayID: UInt32?
     public var isOnCurrentSpace: Bool { space?.isCurrent ?? true }
 
     public var displayTitle: String {
@@ -16,7 +17,8 @@ public struct WindowInfo: Identifiable, Equatable {
     }
 
     public init(id: String, appID: String, appName: String, title: String,
-                documentURL: String? = nil, processID: Int32, space: WindowSpace? = nil) {
+                documentURL: String? = nil, processID: Int32, space: WindowSpace? = nil,
+                displayID: UInt32? = nil) {
         self.id = id
         self.appID = appID
         self.appName = appName
@@ -24,5 +26,6 @@ public struct WindowInfo: Identifiable, Equatable {
         self.documentURL = documentURL
         self.processID = processID
         self.space = space
+        self.displayID = displayID
     }
 }

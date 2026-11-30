@@ -1211,6 +1211,40 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
         return isVisible && abs(frame.width - expandedWidth) < 0.5 && kittyPanel.isVisible
     }
 
+    fileprivate func smokeDisplaySections() -> Bool {
+        let group = WindowGroup(id: GroupStore.ungroupedID, name: "")
+        let samples = [
+            WindowInfo(id: "left-browser", appID: "com.microsoft.edgemac", appName: "Edge",
+                       title: "浏览器", processID: 10, displayID: 1),
+            WindowInfo(id: "right-chat", appID: "com.larksuite.larkApp", appName: "Lark",
+                       title: "聊天", processID: 20, displayID: 2),
+            WindowInfo(id: "left-editor", appID: "com.microsoft.VSCode", appName: "Code",
+                       title: "编辑器", processID: 30, displayID: 1),
+            WindowInfo(id: "right-terminal", appID: "com.apple.Terminal", appName: "Terminal",
+                       title: "终端", processID: 40, displayID: 2)
+        ]
+        let presentation = SidebarDisplay.presentation(groups: [group], windowsByGroup: [group.id: samples],
+                                                       displayOrder: [1, 2], showUngrouped: true)
+        personalPreferences.opacity = 1
+        update(groups: presentation.groups, windowsByGroup: presentation.windowsByGroup,
+               alwaysVisible: true, fullscreen: false, kittyStyle: true)
+        let deadline = Date().addingTimeInterval(2)
+        repeat {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        } while Date() < deadline && presentationTarget.map({ !frame.approximatelyEquals($0) }) == true
+        contentView?.layoutSubtreeIfNeeded()
+        guard smokeRowOrder == ["g:display:1:ungrouped", "w:left-browser", "w:left-editor",
+                                "g:display:2:ungrouped", "w:right-chat", "w:right-terminal"],
+              smokeRowsAreCompact, !smokeHasCreateGroupButton else { return false }
+        let headers = sidebarRows.filter { if case .group = $0.style { return true }; return false }
+        guard headers.count == 2, abs(headers[0].frame.height) < 0.5,
+              abs(headers[1].frame.height - 10) < 0.5 else { return false }
+        if let path = ProcessInfo.processInfo.environment["OPENCONTEXTS_DISPLAY_SNAPSHOT"] {
+            saveFloatingSnapshot(to: path)
+        }
+        return true
+    }
+
     private func saveFloatingSnapshot(to path: String) {
         guard let bitmap = effect.bitmapImageRepForCachingDisplay(in: effect.bounds) else { return }
         effect.cacheDisplay(in: effect.bounds, to: bitmap)
@@ -2326,7 +2360,7 @@ private final class SidebarItemView: NSView, NSDraggingSource {
 
     override func mouseDragged(with event: NSEvent) {
         guard !dragging, let origin = mouseDownPoint else { return }
-        if case .group(let id) = style, id == GroupStore.ungroupedID { return }
+        if case .group(let id) = style, isGroupMarker || id == GroupStore.ungroupedID { return }
         let point = convert(event.locationInWindow, from: nil)
         guard hypot(point.x - origin.x, point.y - origin.y) > 3 else { return }
         dragging = true
@@ -3493,6 +3527,10 @@ enum PanelSmokeCheck {
               SidebarPersonalPreferences.selfCheck(screen: screen, defaults: defaults) else {
             sidebar.close()
             return fail("floating sidebar controls, close targets, or saved preferences mismatch")
+        }
+        guard sidebar.smokeDisplaySections() else {
+            sidebar.close()
+            return fail("combined display sections lost windows or separator layout")
         }
         sidebar.close()
         return valid ? true : fail("switcher layout mismatch: \(switcher.smokeLayoutDescription)")

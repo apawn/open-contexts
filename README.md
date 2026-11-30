@@ -4,13 +4,14 @@
 
 - 可拖动的 Kitty 贴图，耳朵随微风轻摆。
 - 默认完整宽度的悬浮侧栏，支持背景图片和不透明度设置。
+- 两边侧栏显示完整窗口列表，按屏幕上下分段：上段左屏、下段右屏，不显示屏幕名称。
 - 分组以细线分隔，同进程窗口相邻，上下留白一致。
 - 悬停行显示关闭和退出按钮；独立圆角高亮，标题滑动让位。
 - 修复 AppKit 动画代理错误进入 Swift override 引发的崩溃。
 
 ![定制侧栏（模拟窗口）](docs/previews/sidebar.png)
 
-使用与构建：[定制说明](docs/kitty-sidebar.md)。[下载编译好的通用版 App](https://github.com/apawn/open-contexts/releases/tag/apawn-20261127)（[安装说明](docs/install.md)），支持 Apple Silicon / Intel、macOS 13+，无需编译；下方保留的上游下载、官网及发布说明指向原版，不包含这些定制。应用的手动更新入口也仍连接上游，更新会覆盖定制版。
+使用与构建：[定制说明](docs/kitty-sidebar.md)。[下载编译好的通用版 App](https://github.com/apawn/open-contexts/releases/tag/apawn-20261130)（[安装说明](docs/install.md)），支持 Apple Silicon / Intel、macOS 13+，无需编译；下方保留的上游下载、官网及发布说明指向原版，不包含这些定制。应用的手动更新入口也仍连接上游，更新会覆盖定制版。
 
 ```sh
 git clone https://github.com/apawn/open-contexts.git

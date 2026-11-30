@@ -17,6 +17,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     )
 
     private var sidebars: [CGDirectDisplayID: SidebarPanel] = [:]
+    private var sidebarPresentation: SidebarDisplayPresentation?
     private var switchers: [CGDirectDisplayID: SwitcherPanel] = [:]
     private var cancellables: Set<AnyCancellable> = []
     private var settingsWindow: NSWindow?
@@ -156,8 +157,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 windowPinPosition: { [weak self] in self?.groupStore.pinPosition(id: $0) },
                 onTogglePin: { [weak self] in self?.groupStore.togglePin(id: $0) },
                 onMoveWindow: { [weak self] id, groupID, beforeID, order in
-                    self?.groupStore.moveWindow(id: id, to: groupID, before: beforeID,
-                                                visibleOrderByGroup: order)
+                    guard let self else { return }
+                    if let presentation = self.sidebarPresentation {
+                        guard let sourceID = presentation.sourceGroupIDs[groupID] else { return }
+                        self.groupStore.moveWindow(id: id, to: sourceID, before: beforeID,
+                                                   visibleOrderByGroup: presentation.sourceOrder(from: order))
+                    } else {
+                        self.groupStore.moveWindow(id: id, to: groupID, before: beforeID,
+                                                   visibleOrderByGroup: order)
+                    }
                 },
                 onMoveGroup: { [weak self] id, beforeID in
                     self?.groupStore.moveGroup(id: id, before: beforeID)
@@ -189,10 +197,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let windowsByGroup = Dictionary(uniqueKeysWithValues: groupStore.groups.map {
             ($0.id, SidebarWindowOrder.keepingProcessesTogether(groupStore.windows(in: $0.id).filter(\.isOnCurrentSpace)))
         })
+        if settings.kittySidebarEnabled && settings.sidebarPosition != .bottom {
+            // Use the same physical display order in every sidebar: left to right, then top to bottom.
+            let displayOrder = NSScreen.screens.sorted {
+                if $0.frame.minX != $1.frame.minX { return $0.frame.minX < $1.frame.minX }
+                if $0.frame.maxY != $1.frame.maxY { return $0.frame.maxY > $1.frame.maxY }
+                return Self.displayID(for: $0) < Self.displayID(for: $1)
+            }.map(Self.displayID)
+            sidebarPresentation = SidebarDisplay.presentation(
+                groups: groupStore.groups, windowsByGroup: windowsByGroup,
+                displayOrder: displayOrder, showUngrouped: settings.showUngrouped)
+        } else {
+            sidebarPresentation = nil
+        }
         for (id, panel) in sidebars {
             panel.update(
-                groups: groupStore.groups,
-                windowsByGroup: windowsByGroup,
+                groups: sidebarPresentation?.groups ?? groupStore.groups,
+                windowsByGroup: sidebarPresentation?.windowsByGroup ?? windowsByGroup,
                 alwaysVisible: settings.sidebarMode == .always,
                 fullscreen: windowService.fullscreenScreenIDs.contains(id),
                 enabled: settings.sidebarMode != .hidden,

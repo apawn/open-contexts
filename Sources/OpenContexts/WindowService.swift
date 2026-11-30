@@ -576,7 +576,8 @@ final class WindowService: ObservableObject {
                 ?? "OpenContexts"
             return WindowInfo(id: id, appID: appID, appName: appName, title: window.title,
                               processID: ProcessInfo.processInfo.processIdentifier,
-                              space: spaceSnapshot?.space(for: CGWindowID(exactly: window.windowNumber)))
+                              space: spaceSnapshot?.space(for: CGWindowID(exactly: window.windowNumber)),
+                              displayID: (window.screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value)
         }
         let allInfos = tracked.map(\.info) + localInfos
         let byID = Dictionary(uniqueKeysWithValues: allInfos.map { ($0.id, $0) })
@@ -606,6 +607,8 @@ final class WindowService: ObservableObject {
         var focusedElement: AXUIElement?
         var usedIDs: Set<String> = []
         let topology = WindowSpaces.query()
+        let displays = activeWindowDisplays()
+        let serverFrames = windowServerFrames()
         var discoveryState = discoveries.filter { pid, _ in applications.contains { $0.processID == pid } }
         for pid in Array(discoveryState.keys) {
             guard var state = discoveryState[pid] else { continue }
@@ -633,6 +636,9 @@ final class WindowService: ObservableObject {
                 discovered.append(contentsOf: previous.filter { $0.info.processID == application.processID }.map {
                     var cached = $0
                     cached.info.space = topology?.space(for: cached.windowID) ?? cached.info.space
+                    cached.info.displayID = SidebarDisplay.owner(
+                        of: cached.windowID.flatMap { serverFrames[$0] }, displays: displays,
+                        previousDisplayID: cached.info.displayID)
                     return cached
                 })
                 usedIDs.formUnion(previous.lazy.filter { $0.info.processID == application.processID }.map(\.id))
@@ -787,7 +793,10 @@ final class WindowService: ObservableObject {
                         title: title,
                         documentURL: document,
                         processID: application.processID,
-                        space: topology?.space(for: windowID)
+                        space: topology?.space(for: windowID),
+                        displayID: SidebarDisplay.owner(
+                            of: windowID.flatMap { serverFrames[$0] } ?? frame(of: element),
+                            displays: displays, previousDisplayID: existing?.info.displayID)
                     ),
                     windowID: windowID
                 ))
@@ -937,6 +946,29 @@ final class WindowService: ObservableObject {
                   let bounds = window[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
             result[owner, default: []].append(frame)
+        }
+        return result
+    }
+
+    nonisolated private static func activeWindowDisplays() -> [WindowDisplay] {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var ids = Array(repeating: CGDirectDisplayID(), count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [] }
+        return ids.prefix(Int(count)).map { WindowDisplay(id: $0, bounds: CGDisplayBounds($0)) }
+    }
+
+    /// Window-server bounds share the AX/CGDisplayBounds coordinate system, unlike NSScreen.frame.
+    /// Query all windows so hidden or minimized apps can keep their display assignment too.
+    nonisolated private static func windowServerFrames() -> [CGWindowID: CGRect] {
+        let raw = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? []
+        var result: [CGWindowID: CGRect] = [:]
+        for window in raw {
+            guard let id = window[kCGWindowNumber as String] as? NSNumber,
+                  let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
+            result[id.uint32Value] = frame
         }
         return result
     }
