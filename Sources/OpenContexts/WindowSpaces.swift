@@ -52,7 +52,7 @@ enum WindowSpaces {
         return id
     }
 
-    static func query() -> Snapshot? {
+    static func query(windowList: [NSDictionary]? = nil) -> Snapshot? {
         guard let api, let displays = api.displays(api.connection())?.takeRetainedValue() as? [[String: Any]],
               !displays.isEmpty else { return nil }
         var spaces: [WindowSpace] = []
@@ -72,8 +72,9 @@ enum WindowSpaces {
         }
         guard !spaces.isEmpty else { return nil }
         var owners: [CGWindowID: pid_t] = [:]
-        let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] ?? []
+        // Keep dictionaries bridged lazily; callers can share one server snapshot.
+        let windows = windowList ?? (CGWindowListCopyWindowInfo(
+            [.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [NSDictionary] ?? [])
         for window in windows where (window[kCGWindowLayer as String] as? Int) == 0 {
             guard let id = window[kCGWindowNumber as String] as? NSNumber,
                   let pid = window[kCGWindowOwnerPID as String] as? pid_t,

@@ -59,6 +59,7 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     private var language: AppLanguage = .system
     private var hoverState = SidebarHoverState()
     private var hoverTimer: Timer?
+    private var hoverPollingSuppressedForSmokeCheck = false
     private var contextMenuOpen = false
     private var dragging = false
     private var sourceDragging = false
@@ -566,6 +567,13 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     }
 
     private func layoutPanel() {
+        // Row buttons use tracking areas. Only collapsing/shortcut sidebars need polling.
+        if alwaysVisible && (isFloating || !fullscreen) && !isShortcutExpanded {
+            hoverTimer?.invalidate()
+            hoverTimer = nil
+        } else if enabled || isShortcutExpanded {
+            startHoverPolling()
+        }
         guard enabled || isShortcutExpanded, hasVisibleContent else {
             hoverState = SidebarHoverState()
             if !enabled {
@@ -655,6 +663,8 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     }
 
     private func startHoverPolling() {
+        guard !hoverPollingSuppressedForSmokeCheck else { return }
+        guard !(alwaysVisible && (isFloating || !fullscreen) && !isShortcutExpanded) else { return }
         guard hoverTimer == nil else { return }
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -1465,8 +1475,31 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     }
 
     fileprivate func smokeStopHoverPolling() {
+        // Simulated hover coordinates must not race the real desktop pointer.
+        hoverPollingSuppressedForSmokeCheck = true
         hoverTimer?.invalidate()
         hoverTimer = nil
+    }
+
+    fileprivate func smokeHoverPollingLifecycle(groups: [WindowGroup], windows: [WindowInfo]) -> Bool {
+        hoverPollingSuppressedForSmokeCheck = false
+        defer { smokeStopHoverPolling() }
+        for (kitty, fixed, fullscreen, expectedPolling) in [
+            (true, true, false, false), (true, true, true, false),
+            (false, true, true, true), (false, true, false, false),
+            (true, false, false, true)
+        ] {
+            update(groups: groups, windowsByGroup: [GroupStore.ungroupedID: windows],
+                   alwaysVisible: fixed, fullscreen: fullscreen, kittyStyle: kitty)
+            guard (hoverTimer != nil) == expectedPolling else { return false }
+        }
+        update(groups: groups, windowsByGroup: [GroupStore.ungroupedID: windows],
+               alwaysVisible: false, fullscreen: false, enabled: false, kittyStyle: true)
+        guard hoverTimer == nil else { return false }
+        setShortcutExpanded(true)
+        guard hoverTimer != nil else { return false }
+        setShortcutExpanded(false)
+        return hoverTimer == nil
     }
 
     fileprivate func smokeApplyBadges(_ badges: [String: String]) { updateBadges(badges) }
@@ -3533,6 +3566,10 @@ enum PanelSmokeCheck {
         guard sidebar.smokeDisplaySections() else {
             sidebar.close()
             return fail("combined display sections lost windows or separator layout")
+        }
+        guard sidebar.smokeHoverPollingLifecycle(groups: groups, windows: Array(windows.prefix(3))) else {
+            sidebar.close()
+            return fail("hover polling did not follow fixed, fullscreen, and shortcut modes")
         }
         sidebar.close()
         return valid ? true : fail("switcher layout mismatch: \(switcher.smokeLayoutDescription)")

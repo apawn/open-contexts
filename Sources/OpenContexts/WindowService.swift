@@ -70,6 +70,13 @@ final class WindowService: ObservableObject {
     private var externalFocusedID: String?
     private var timer: Timer?
     private var scanInFlight = false
+    private var refreshRequested = false
+    private var scanCadence = WindowScanCadence()
+    private static let workspaceEvents: [Notification.Name] = [
+        NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+        NSWorkspace.didTerminateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
+        NSWorkspace.didWakeNotification
+    ]
     private var activationTask: Task<Void, Never>?
     private var activationRequest: ActivationRequest?
     private var includeAllSpaces = false
@@ -82,11 +89,25 @@ final class WindowService: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
-        refresh()
-
-        let timer = Timer(timeInterval: 0.4, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+        for name in Self.workspaceEvents {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(workspaceChanged),
+                                                              name: name, object: nil)
         }
+        scanCadence.noteActivity()
+        configureScanTimer()
+        refresh()
+    }
+
+    @objc private func workspaceChanged(_ notification: Notification) { refresh() }
+
+    private func configureScanTimer() {
+        let interval = scanCadence.interval
+        guard timer?.timeInterval != interval else { return }
+        timer?.invalidate()
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refresh(userActivity: false) }
+        }
+        timer.tolerance = interval * 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -95,6 +116,10 @@ final class WindowService: ObservableObject {
         cancelActivation()
         timer?.invalidate()
         timer = nil
+        refreshRequested = false
+        for name in Self.workspaceEvents {
+            NSWorkspace.shared.notificationCenter.removeObserver(self, name: name, object: nil)
+        }
     }
 
     func requestAccessibility() {
@@ -103,9 +128,17 @@ final class WindowService: ObservableObject {
         refresh()
     }
 
-    func refresh() {
+    func refresh(userActivity: Bool = true) {
+        if userActivity {
+            scanCadence.noteActivity()
+            if timer != nil { configureScanTimer() }
+        }
         guard updateTrust() else { return }
-        guard !scanInFlight else { return }
+        guard !scanInFlight else {
+            // Do not lose a Space/app change that arrives during an AX scan.
+            if userActivity { refreshRequested = true }
+            return
+        }
 
         let ownPID = ProcessInfo.processInfo.processIdentifier
         let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
@@ -163,6 +196,11 @@ final class WindowService: ObservableObject {
         scanInFlight = false
         guard updateTrust() else { return }
 
+        let previousInfo = Dictionary(uniqueKeysWithValues: tracked.map { ($0.id, $0.info) })
+        let nextInfo = Dictionary(uniqueKeysWithValues: result.windows.map { ($0.id, $0.info) })
+        scanCadence.completedScan(changed: previousInfo != nextInfo
+            || externalFocusedID != result.focusedID || fullscreenScreenIDs != result.fullscreenScreenIDs)
+
         let discoveredIDs = Set(result.windows.map(\.id))
         var orderedIDs = tracked.map(\.id).filter(discoveredIDs.contains)
         orderedIDs.append(contentsOf: result.windows.map(\.id).filter { !orderedIDs.contains($0) })
@@ -182,6 +220,12 @@ final class WindowService: ObservableObject {
         if appBadges != badgeState.badges { appBadges = badgeState.badges }
         hasCompletedInitialScan = true
         publishWindows()
+        if refreshRequested {
+            refreshRequested = false
+            refresh()
+        } else if timer != nil {
+            configureScanTimer()
+        }
     }
 
     func activate(_ id: String) {
@@ -606,9 +650,11 @@ final class WindowService: ObservableObject {
         var discovered: [TrackedWindow] = []
         var focusedElement: AXUIElement?
         var usedIDs: Set<String> = []
-        let topology = WindowSpaces.query()
+        let serverWindows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
+            as? [NSDictionary] ?? []
+        let topology = WindowSpaces.query(windowList: serverWindows)
         let displays = activeWindowDisplays()
-        let serverFrames = windowServerFrames()
+        let serverFrames = windowServerFrames(from: serverWindows)
         var discoveryState = discoveries.filter { pid, _ in applications.contains { $0.processID == pid } }
         for pid in Array(discoveryState.keys) {
             guard var state = discoveryState[pid] else { continue }
@@ -809,7 +855,7 @@ final class WindowService: ObservableObject {
         return ScanResult(
             windows: discovered,
             focusedID: focusedID,
-            fullscreenScreenIDs: fullscreenDisplays(in: discovered),
+            fullscreenScreenIDs: fullscreenDisplays(in: discovered, serverWindows: serverWindows),
             activeAppIDs: Set(applications.map(\.appID)),
             badgeReads: badgeReads,
             discoveries: discoveryState,
@@ -909,13 +955,14 @@ final class WindowService: ObservableObject {
     }
 
     nonisolated private static func fullscreenDisplays(in windows: [TrackedWindow],
+        serverWindows: [NSDictionary]? = nil,
         isFullscreen: (AXUIElement) -> Bool = { boolAttribute("AXFullScreen", of: $0) }) -> Set<UInt32> {
         var count: UInt32 = 0
         guard CGGetActiveDisplayList(0, nil, &count) == .success else { return [] }
         var displays = Array(repeating: CGDirectDisplayID(), count: Int(count))
         guard CGGetActiveDisplayList(count, &displays, &count) == .success else { return [] }
 
-        let visibleFrames = onScreenWindowFrames()
+        let visibleFrames = onScreenWindowFrames(from: serverWindows)
         var result: Set<UInt32> = []
         for window in windows where window.info.isOnCurrentSpace && isFullscreen(window.element) {
             guard let frame = frame(of: window.element),
@@ -937,12 +984,13 @@ final class WindowService: ObservableObject {
         return Self.onScreenWindowFrames()[processID]?.first { $0.width >= 50 && $0.height >= 50 }
     }
 
-    nonisolated private static func onScreenWindowFrames() -> [pid_t: [CGRect]] {
-        guard let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]] else { return [:] }
+    nonisolated private static func onScreenWindowFrames(from serverWindows: [NSDictionary]? = nil) -> [pid_t: [CGRect]] {
+        let raw = serverWindows ?? (CGWindowListCopyWindowInfo(
+            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [NSDictionary] ?? [])
         var result: [pid_t: [CGRect]] = [:]
         for window in raw where (window[kCGWindowLayer as String] as? Int) == 0 {
-            guard let owner = window[kCGWindowOwnerPID as String] as? pid_t,
+            guard window[kCGWindowIsOnscreen as String] as? Bool == true,
+                  let owner = window[kCGWindowOwnerPID as String] as? pid_t,
                   let bounds = window[kCGWindowBounds as String] as? NSDictionary,
                   let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { continue }
             result[owner, default: []].append(frame)
@@ -960,9 +1008,7 @@ final class WindowService: ObservableObject {
 
     /// Window-server bounds share the AX/CGDisplayBounds coordinate system, unlike NSScreen.frame.
     /// Query all windows so hidden or minimized apps can keep their display assignment too.
-    nonisolated private static func windowServerFrames() -> [CGWindowID: CGRect] {
-        let raw = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] ?? []
+    nonisolated private static func windowServerFrames(from raw: [NSDictionary]) -> [CGWindowID: CGRect] {
         var result: [CGWindowID: CGRect] = [:]
         for window in raw {
             guard let id = window[kCGWindowNumber as String] as? NSNumber,
