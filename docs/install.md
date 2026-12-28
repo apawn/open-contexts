@@ -1,13 +1,14 @@
 # 已编译的 OpenContexts
 
-[下载 OpenContexts 通用版 ZIP](https://github.com/apawn/open-contexts/releases/download/apawn-20261207/OpenContexts-apawn-20261207-universal.zip)
+[下载 OpenContexts 通用版 ZIP](https://github.com/apawn/open-contexts/releases/download/apawn-20261228/OpenContexts-apawn-20261228-universal.zip)
 
-- 构建日期：2026-12-07（Asia/Shanghai）。
+- 构建日期：2026-12-28（Asia/Shanghai）。
 - 架构：Universal，包含 Apple Silicon（arm64）和 Intel（x86_64）。
 - 最低系统版本：macOS 13.0。
-- App 版本：0.7.3，包含 apawn 定制功能。
-- 源码版本：[apawn-20261207](https://github.com/apawn/open-contexts/tree/apawn-20261207)。
-- 本版降低常驻 CPU 开销：共用窗口快照，固定展开时停止鼠标轮询，空闲扫描间隔为 1.2 秒；切换应用或 Space 时立即刷新，Kitty 动画保留。
+- App 版本：0.7.4，包含 apawn 定制功能。
+- 源码版本：[apawn-20261228](https://github.com/apawn/open-contexts/tree/apawn-20261228)。
+- 双击 Kitty 贴图，侧栏会向上收成 40 pt 高的横条。单击贴图或横条展开，拖动贴图可移动侧栏。
+- 保留常驻 CPU 优化，共用窗口快照，固定展开时停止鼠标轮询，空闲扫描间隔为 1.2 秒；切换应用或 Space 时立即刷新，Kitty 动画保留。
 - 包含此前同进程窗口跨屏时的拖拽排序回弹修复。
 - 侧栏将所有屏幕当前 Space 的窗口显示在同一侧栏，按屏幕上下分段，不显示“左屏/右屏”文字。
 - 签名：Ad-hoc 本地签名，未进行 Developer ID 签名或苹果公证。
@@ -31,8 +32,8 @@ shasum -a 256 -c SHA256SUMS
 构建命令（在仓库根目录）：
 
 ```sh
-APP_ARCH=universal SIGNING_MODE=adhoc BUILD_NUMBER=2026120702 scripts/build-app.sh release
-ditto -c -k --sequesterRsrc --keepParent dist/OpenContexts.app dist/OpenContexts-apawn-20261207-universal.zip
+APP_ARCH=universal SIGNING_MODE=adhoc BUILD_NUMBER=2026122819 scripts/build-app.sh release
+ditto -c -k --sequesterRsrc --keepParent dist/OpenContexts.app dist/OpenContexts-apawn-20261228-universal.zip
 ```
 
 ZIP 保留 App 内部框架符号链接、资源和可执行文件权限，不包含本机配置、授权或用户数据。

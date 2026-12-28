@@ -2,7 +2,7 @@
 
 基于 [zshnb/open-contexts](https://github.com/zshnb/open-contexts) 的 macOS 窗口管理定制版，保留 Apache-2.0 许可证和来源说明。此仓库使用独立 Git 历史，定制提交作者为 `apawn`。
 
-- 可拖动的 Kitty 贴图，耳朵随微风轻摆。
+- 可拖动的 Kitty 贴图，耳朵随微风轻摆。双击贴图向上收起侧栏，单击贴图或横条展开。
 - 默认完整宽度的悬浮侧栏，支持背景图片和不透明度设置。
 - 两边侧栏显示完整窗口列表，按屏幕上下分段：上段左屏、下段右屏，不显示屏幕名称。
 - 分组以细线分隔，同进程窗口相邻，上下留白一致。
@@ -11,7 +11,7 @@
 
 ![定制侧栏（模拟窗口）](docs/previews/sidebar.png)
 
-使用与构建：[定制说明](docs/kitty-sidebar.md)。[下载编译好的通用版 App](https://github.com/apawn/open-contexts/releases/tag/apawn-20261207)（[安装说明](docs/install.md)），支持 Apple Silicon / Intel、macOS 13+，无需编译；下方保留的上游下载、官网及发布说明指向原版，不包含这些定制。应用的手动更新入口也仍连接上游，更新会覆盖定制版。
+使用与构建：[定制说明](docs/kitty-sidebar.md)。[下载编译好的通用版 App](https://github.com/apawn/open-contexts/releases/tag/apawn-20261228)（[安装说明](docs/install.md)），支持 Apple Silicon / Intel、macOS 13+，无需编译；下方保留的上游下载、官网及发布说明指向原版，不包含这些定制。应用的手动更新入口也仍连接上游，更新会覆盖定制版。
 
 ```sh
 git clone https://github.com/apawn/open-contexts.git

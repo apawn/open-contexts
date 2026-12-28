@@ -20,6 +20,10 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     private lazy var kittyPanel = KittyStickerPanel(handle: kittyHandle)
     private var handleDragOrigin = CGPoint.zero
     private let collapsedRail = SidebarRailView()
+    private let foldView = SidebarFoldView()
+    private var foldedTopLeft: CGPoint?
+    private var canFoldOnSecondClick = false
+    private var isFolded: Bool { foldedTopLeft != nil }
     let personalPreferences: SidebarPersonalPreferences
     private var preferencesObservation: AnyCancellable?
     private var kittyStyle = false
@@ -206,6 +210,7 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     var canDismissShortcut: Bool { isShortcutExpanded && !contextMenuOpen && !dragging && !handleDragging }
 
     func setShortcutExpanded(_ expanded: Bool) {
+        if expanded { foldedTopLeft = nil }
         hoverState.setShortcutExpanded(expanded)
         layoutPanel()
         if isShortcutExpanded {
@@ -300,6 +305,10 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
             personalPreferences.offsetFromTopLeft = nil
         }
         hasReceivedUpdate = true
+        if !kittyStyle || position == .bottom || !enabled
+            || self.position != position || self.verticalAlignment != verticalAlignment {
+            foldedTopLeft = nil
+        }
         self.position = position
         let widthChanged = self.sidebarWidth != sidebarWidth
         self.sidebarWidth = sidebarWidth
@@ -568,13 +577,13 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
 
     private func layoutPanel() {
         // Row buttons use tracking areas. Only collapsing/shortcut sidebars need polling.
-        if alwaysVisible && (isFloating || !fullscreen) && !isShortcutExpanded {
+        if isFolded || (alwaysVisible && (isFloating || !fullscreen) && !isShortcutExpanded) {
             hoverTimer?.invalidate()
             hoverTimer = nil
         } else if enabled || isShortcutExpanded {
             startHoverPolling()
         }
-        guard enabled || isShortcutExpanded, hasVisibleContent else {
+        guard enabled || isShortcutExpanded, hasVisibleContent || isFolded else {
             hoverState = SidebarHoverState()
             if !enabled {
                 hoverTimer?.invalidate()
@@ -587,18 +596,25 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
         wallpaper.updateImage(at: isFloating ? personalPreferences.backgroundImageURL : nil)
         let frames = sidebarFrames()
         if isFloating {
-            let expanded = hoverState.isExpanded || dragging || contextMenuOpen || alwaysVisible
+            let foldChanged = isFolded == foldView.isHidden
+            let expanded = isFolded || hoverState.isExpanded || dragging || contextMenuOpen || alwaysVisible
             let target = expanded ? frames.expanded : frames.edge
             alphaValue = expanded ? personalPreferences.opacity : max(0.65, personalPreferences.opacity)
             let animate = isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            if presentationTarget != target {
+            if presentationTarget != target || foldChanged {
                 presentationTarget = target
+                foldView.isHidden = !isFolded
+                if !isFolded { scroll.isHidden = false }
                 NSAnimationContext.runAnimationGroup { context in
-                    context.duration = animate ? 0.18 : 0
-                    context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    context.duration = animate ? (foldChanged ? 0.12 : 0.18) : 0
+                    context.timingFunction = CAMediaTimingFunction(name: foldChanged ? .easeOut : .easeInEaseOut)
                     animator().setFrame(target, display: true)
                     effect.animator().alphaValue = expanded ? 1 : 0
                     collapsedRail.animator().alphaValue = expanded ? 0 : 1
+                    scroll.animator().alphaValue = isFolded ? 0 : 1
+                } completionHandler: { [weak self] in
+                    guard let self else { return }
+                    self.scroll.isHidden = self.isFolded
                 }
             }
             if !isVisible {
@@ -609,6 +625,9 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
             return
         }
         hideKitty()
+        foldView.isHidden = true
+        scroll.isHidden = false
+        scroll.alphaValue = 1
         presentationTarget = nil
         alphaValue = 1
         effect.alphaValue = 1
@@ -635,6 +654,10 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
         case .bottom: area.minY
         }
         if isFloating {
+            if let foldedTopLeft {
+                return FloatingSidebarLayout.frames(in: FloatingSidebarLayout.bodyArea(in: area),
+                    width: expandedWidth, height: SidebarFoldView.height, topLeft: foldedTopLeft)
+            }
             let offset = personalPreferences.offsetFromTopLeft
             let topLeft = offset.map { CGPoint(x: area.minX + $0.x, y: area.maxY - $0.y) }
                 ?? CGPoint(x: position == .left ? area.minX : area.maxX - expandedWidth, y: y + height)
@@ -663,7 +686,7 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     }
 
     private func startHoverPolling() {
-        guard !hoverPollingSuppressedForSmokeCheck else { return }
+        guard !isFolded, !hoverPollingSuppressedForSmokeCheck else { return }
         guard !(alwaysVisible && (isFloating || !fullscreen) && !isShortcutExpanded) else { return }
         guard hoverTimer == nil else { return }
         let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
@@ -677,7 +700,7 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     }
 
     private func updateHover(pointer: CGPoint, now: TimeInterval) {
-        guard enabled || isShortcutExpanded, hasVisibleContent, !handleDragging else { return }
+        guard enabled || isShortcutExpanded, hasVisibleContent, !handleDragging, !isFolded else { return }
         let frames = sidebarFrames()
         let hoverFrame = isFloating
             ? frames.expanded.union(FloatingSidebarLayout.stickerFrame(for: frames.expanded))
@@ -919,7 +942,37 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
         layoutDocumentView()
     }
 
+    private func toggleFold() {
+        guard isFloating, !handleDragging, !dragging, !contextMenuOpen else { return }
+        foldedTopLeft = isFolded ? nil : CGPoint(x: frame.minX, y: frame.maxY)
+        if !isShortcutExpanded { hoverState = SidebarHoverState(isExpanded: true) }
+        layoutPanel()
+    }
+
     private func configureFloatingDecoration() {
+        kittyHandle.onClick = { [weak self] count in
+            guard let self else { return }
+            // A double click that started folded should leave the panel open.
+            if count == 1 {
+                self.canFoldOnSecondClick = !self.isFolded
+                if self.isFolded { self.toggleFold() }
+            } else if count == 2, self.canFoldOnSecondClick, !self.isFolded {
+                self.toggleFold()
+            }
+        }
+        foldView.onExpand = { [weak self] in
+            guard let self, self.isFolded else { return }
+            self.toggleFold()
+        }
+        foldView.isHidden = true
+        foldView.translatesAutoresizingMaskIntoConstraints = false
+        effect.addSubview(foldView)
+        NSLayoutConstraint.activate([
+            foldView.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
+            foldView.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
+            foldView.bottomAnchor.constraint(equalTo: effect.bottomAnchor),
+            foldView.heightAnchor.constraint(equalToConstant: SidebarFoldView.height)
+        ])
         kittyHandle.onDragBegan = { [weak self] in self?.beginSidebarDrag() }
         kittyHandle.onDragChanged = { [weak self] delta in self?.moveSidebarDrag(by: delta) }
         kittyHandle.onDragEnded = { [weak self] in self?.endSidebarDrag() }
@@ -938,6 +991,7 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
 
     private func beginSidebarDrag() {
         guard isFloating else { return }
+        canFoldOnSecondClick = false
         handleDragging = true
         handleDragOrigin = frame.origin
     }
@@ -969,6 +1023,7 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
     private func saveFloatingPosition(topLeft: CGPoint, in area: CGRect) {
         let clamped = FloatingSidebarLayout.frames(in: FloatingSidebarLayout.bodyArea(in: area), width: expandedWidth,
             height: frame.height, topLeft: topLeft).expanded
+        if isFolded { foldedTopLeft = CGPoint(x: clamped.minX, y: clamped.maxY) }
         personalPreferences.offsetFromTopLeft = CGPoint(x: clamped.minX - area.minX, y: area.maxY - clamped.maxY)
     }
 
@@ -1135,8 +1190,9 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
             let deadline = Date().addingTimeInterval(2)
             repeat {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.02))
-            } while Date() < minimum || (Date() < deadline
-                && presentationTarget.map { !frame.approximatelyEquals($0) } == true)
+            } while Date() < minimum || (Date() < deadline && (
+                presentationTarget.map { !frame.approximatelyEquals($0) } == true
+                || scroll.isHidden != isFolded || scroll.alphaValue != (isFolded ? 0 : 1)))
         }
         settle()
         guard isVisible, abs(frame.width - 12) < 0.5, kittyHandle.hasSticker else { return fail("initial rail or sticker") }
@@ -1220,6 +1276,70 @@ final class SidebarPanel: NSPanel, NSMenuDelegate {
         updateHover(pointer: outside, now: now + 10)
         updateHover(pointer: outside, now: now + 11)
         settle()
+        func clickSticker(_ count: Int, drag: Bool = false) {
+            func send(_ type: NSEvent.EventType, x: CGFloat = 24) {
+                guard let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 24),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: kittyPanel.windowNumber, context: nil, eventNumber: 0,
+                    clickCount: count, pressure: 1) else { return }
+                kittyPanel.sendEvent(event)
+            }
+            send(.leftMouseDown)
+            if drag { send(.leftMouseDragged, x: 12) }
+            send(.leftMouseUp)
+        }
+        let original = frame
+        let sticker = kittyPanel.frame
+        clickSticker(1)
+        guard !isFolded else { return fail("single click folded sidebar") }
+        clickSticker(2)
+        settle()
+        guard isFolded, isVisible, !foldView.isHidden, scroll.isHidden,
+              abs(frame.height - 40) < 0.5, abs(frame.width - original.width) < 0.5,
+              kittyPanel.isVisible, kittyPanel.frame.approximatelyEquals(sticker) else {
+            return fail("folded=\(isFolded), content hidden=\(scroll.isHidden), bar hidden=\(foldView.isHidden), sticker=\(kittyPanel.frame), expected=\(sticker)")
+        }
+        if let path = ProcessInfo.processInfo.environment["OPENCONTEXTS_FOLDED_SNAPSHOT"] {
+            saveFloatingSnapshot(to: path)
+        }
+        update(groups: groups, windowsByGroup: [GroupStore.ungroupedID: Array(windows.prefix(1))],
+               alwaysVisible: true, fullscreen: false, kittyStyle: true)
+        updateHover(pointer: outside, now: now + 12)
+        updateHover(pointer: earPoint, now: now + 13)
+        settle()
+        guard isFolded, scroll.isHidden, abs(frame.height - 40) < 0.5,
+              kittyPanel.frame.approximatelyEquals(sticker) else { return fail("fold lost on refresh") }
+        clickSticker(1, drag: true)
+        settle()
+        guard isFolded, abs(frame.minX - (original.minX - 12)) < 0.5 else {
+            return fail("dragging a folded sidebar toggled it or lost the new position")
+        }
+        clickSticker(1)
+        guard !isFolded else { return fail("single sticker click did not expand immediately") }
+        clickSticker(2)
+        settle()
+        guard !isFolded, foldView.isHidden, !scroll.isHidden, scroll.alphaValue == 1,
+              abs(frame.height - naturalContentHeight) < 0.5,
+              abs(frame.minX - (original.minX - 12)) < 0.5 else {
+            return fail("second click refolded the panel or window list did not restore")
+        }
+        clickSticker(1)
+        clickSticker(2)
+        settle()
+        guard isFolded else { return fail("double click did not fold again") }
+        let barCenter = foldView.convert(CGPoint(x: foldView.bounds.midX, y: foldView.bounds.midY), to: nil)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: barCenter,
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1) else { return fail("could not create fold bar click") }
+            sendEvent(event)
+        }
+        guard !isFolded else { return fail("single click on the fold bar did not expand immediately") }
+        settle()
+        guard !scroll.isHidden, abs(frame.height - naturalContentHeight) < 0.5 else {
+            return fail("fold bar click did not restore the window list")
+        }
         return isVisible && abs(frame.width - expandedWidth) < 0.5 && kittyPanel.isVisible
     }
 
@@ -2808,6 +2928,10 @@ enum PanelSmokeCheck {
                        processID: ProcessInfo.processInfo.processIdentifier)
         }
         let groups = [WindowGroup(id: GroupStore.ungroupedID, name: "未分组")]
+        if CommandLine.arguments.contains("--floating-only") {
+            defer { sidebar.close() }
+            return sidebar.smokeFloatingControls(groups: groups, windows: Array(windows.prefix(3)))
+        }
         let area = screen.visibleFrame
         var measuredHeights: [Int: CGFloat] = [:]
         for count in [0, 1, 3] {

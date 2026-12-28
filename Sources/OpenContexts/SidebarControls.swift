@@ -24,6 +24,7 @@ final class KittyStickerPanel: NSPanel {
 
 @MainActor
 final class KittyDragHandle: NSView {
+    var onClick: ((Int) -> Void)?
     var onDragBegan: (() -> Void)?
     var onDragChanged: ((CGPoint) -> Void)?
     var onDragEnded: (() -> Void)?
@@ -32,6 +33,7 @@ final class KittyDragHandle: NSView {
     private let sticker = SKSpriteNode()
     private var motionEnabled = false
     private var dragOrigin: CGPoint?
+    private var dragging = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -99,22 +101,34 @@ final class KittyDragHandle: NSView {
         super.hitTest(point) == nil ? nil : self
     }
 
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
     override func mouseDown(with event: NSEvent) {
-        dragOrigin = NSEvent.mouseLocation
-        NSCursor.closedHand.push()
-        onDragBegan?()
+        dragOrigin = event.window?.convertPoint(toScreen: event.locationInWindow)
     }
+
     override func mouseDragged(with event: NSEvent) {
-        guard let dragOrigin else { return }
-        let pointer = NSEvent.mouseLocation
-        onDragChanged?(CGPoint(x: pointer.x - dragOrigin.x, y: pointer.y - dragOrigin.y))
+        guard let dragOrigin, let pointer = event.window?.convertPoint(toScreen: event.locationInWindow) else { return }
+        let delta = CGPoint(x: pointer.x - dragOrigin.x, y: pointer.y - dragOrigin.y)
+        if !dragging {
+            guard hypot(delta.x, delta.y) >= 3 else { return }
+            dragging = true
+            NSCursor.closedHand.push()
+            onDragBegan?()
+        }
+        onDragChanged?(delta)
     }
+
     override func mouseUp(with event: NSEvent) {
         guard dragOrigin != nil else { return }
         dragOrigin = nil
-        NSCursor.pop()
-        onDragEnded?()
+        if dragging {
+            dragging = false
+            NSCursor.pop()
+            onDragEnded?()
+        } else {
+            onClick?(event.clickCount)
+        }
     }
 
     var hasSticker: Bool { sticker.texture != nil }
@@ -261,4 +275,39 @@ final class SidebarPersonalPreferences: @preconcurrency ObservableObject {
 @MainActor
 final class SidebarRailView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The two shaded pleats ride the lower edge as the panel folds up.
+@MainActor
+final class SidebarFoldView: NSView {
+    static let height: CGFloat = 40
+    var onExpand: (() -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseUp(with event: NSEvent) {
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        onExpand?()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let shadow = NSColor.black.withAlphaComponent(dark ? 0.48 : 0.22)
+        let light = NSColor.white.withAlphaComponent(dark ? 0.21 : 0.72)
+        let crease = NSGradient(starting: shadow, ending: .clear)
+        let lip = NSGradient(starting: .clear, ending: light)
+        for y: CGFloat in [0, 6] {
+            lip?.draw(in: NSRect(x: 0, y: y, width: bounds.width, height: 4), angle: 90)
+            crease?.draw(in: NSRect(x: 0, y: y + 4, width: bounds.width, height: 2), angle: 90)
+        }
+        let arrow = NSBezierPath()
+        arrow.move(to: NSPoint(x: bounds.midX - 6, y: 28))
+        arrow.line(to: NSPoint(x: bounds.midX, y: 23))
+        arrow.line(to: NSPoint(x: bounds.midX + 6, y: 28))
+        arrow.lineWidth = 2.5
+        arrow.lineCapStyle = .round
+        arrow.lineJoinStyle = .round
+        NSColor.labelColor.withAlphaComponent(0.65).setStroke()
+        arrow.stroke()
+    }
 }
