@@ -31,12 +31,12 @@
 
 ```sh
 swift test
-SIGNING_MODE=adhoc scripts/build-app.sh release
+scripts/build-app.sh release
 ./dist/OpenContexts.app/Contents/MacOS/OpenContexts --self-check
 ./dist/OpenContexts.app/Contents/MacOS/OpenContexts --ui-self-check
 ```
 
-产物：`dist/OpenContexts.app`。这是本地 ad-hoc 签名版本。运行定制版前退出已有 Open Contexts；签名变化后 macOS 可能需要重新授予辅助功能权限。官方更新会替换本地定制代码。
+产物：`dist/OpenContexts.app`。默认使用钥匙串中的 `OpenContexts Release Signing` 自签名证书。可用 `git config --local opencontexts.signingIdentity <SHA-1>` 固定证书指纹。找不到指定的身份时构建会停止。运行定制版前退出已有 Open Contexts；签名变化后 macOS 可能需要重新授予辅助功能权限。官方更新会替换本地定制代码。
 
 UI 自检使用隔离的 UserDefaults 和模拟窗口，不关闭用户窗口；覆盖真实按钮 target/action、不可关闭窗口、展开/折叠、设置页滑块与侧栏实时同步、位置保存和资源加载。可设置 `OPENCONTEXTS_UI_SNAPSHOT=/absolute/path.png` 输出自检侧栏图片。
 
@@ -50,7 +50,7 @@ UI 自检使用隔离的 UserDefaults 和模拟窗口，不关闭用户窗口；
 
 ## 图片来源
 
-`Sources/OpenContexts/Resources/KittyHandle.png` 通过 OpenAI `image_gen.imagegen` 生成透明 PNG，使用 SpriteKit 的局部网格动画只让左耳摆动，脸、蝴蝶结和爪子保持不动（应用内不是整张 GIF 播放）。生成提示词：
+`Sources/OpenContexts/Resources/KittyHandle.png` 通过 OpenAI `image_gen.imagegen` 生成透明 PNG，应用按原有曲线预先计算左耳的不同位置，再由 Core Animation 循环播放。所有显示器共用同一套帧，重建侧栏时无需创建或销毁 SpriteKit 显示刷新队列。脸、蝴蝶结和爪子保持不动。生成提示词：
 
 > Create one small adorable Hello Kitty sticker asset for a personal macOS sidebar drag handle. Hello Kitty recognizable white cat face, black oval eyes, tiny yellow oval nose, three whiskers on each side, no mouth, pink-red bow on her left ear (viewer right). Head and two tiny white paws peeking over an invisible edge, centered composition, bold smooth charcoal outlines, flat vector-like kawaii illustration readable at 32 pixels, gentle pink accents. Single isolated sticker filling most of a square canvas with a little padding. Truly transparent background, no shadows outside the character, no text, no frame, no additional objects. Final image is a UI asset to save into the local project.
 

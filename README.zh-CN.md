@@ -1,4 +1,4 @@
-> 本仓库为 [apawn 定制版](README.md)，[直接下载定制版](https://github.com/apawn/open-contexts/releases/tag/apawn-20261228)，支持两屏窗口在同一侧栏上下分段。安装见 [安装说明](docs/install.md)，功能及构建方式见 [定制说明](docs/kitty-sidebar.md)。下方为保留的上游介绍，原版下载不包含定制功能。
+> 本仓库为 [apawn 定制版](README.md)，[直接下载定制版](https://github.com/apawn/open-contexts/releases/tag/apawn-20261230)，支持两屏窗口在同一侧栏上下分段。安装见 [安装说明](docs/install.md)，功能及构建方式见 [定制说明](docs/kitty-sidebar.md)。下方为保留的上游介绍，原版下载不包含定制功能。
 
 [English](README.md) | **简体中文**
 
@@ -129,7 +129,7 @@ open dist/OpenContexts.app
 
 `--ui-self-check` 需要已登录的图形会话。它会短暂创建并关闭侧栏和切换器，不会请求辅助功能权限或安装全局快捷键。
 
-默认运行 `./scripts/build-app.sh` 会使用钥匙串中唯一的 Apple Development 证书。存在多个证书时，通过 `CODE_SIGN_IDENTITY` 指定证书 SHA-1 或完整名称。稳定的开发签名可减少重建后辅助功能授权失效；Apple Development 签名仍不等于面向公众分发所需的 Developer ID 签名与 Apple 公证。
+本地构建默认使用钥匙串中的 `OpenContexts Release Signing` 自签名证书。可运行 `git config --local opencontexts.signingIdentity <SHA-1>` 固定证书指纹。显式设置的 `CODE_SIGN_IDENTITY` 优先。使用 Apple Development 时指定 `SIGNING_MODE=development`，使用 Developer ID 时指定 `SIGNING_MODE=developer-id`。私钥和备份密码不要提交到 Git。
 
 ## 数据
 

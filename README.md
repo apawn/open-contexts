@@ -11,14 +11,16 @@
 
 ![定制侧栏（模拟窗口）](docs/previews/sidebar.png)
 
-使用与构建：[定制说明](docs/kitty-sidebar.md)。[下载编译好的通用版 App](https://github.com/apawn/open-contexts/releases/tag/apawn-20261228)（[安装说明](docs/install.md)），支持 Apple Silicon / Intel、macOS 13+，无需编译；下方保留的上游下载、官网及发布说明指向原版，不包含这些定制。应用的手动更新入口也仍连接上游，更新会覆盖定制版。
+使用与构建：[定制说明](docs/kitty-sidebar.md)。[下载编译好的通用版 App](https://github.com/apawn/open-contexts/releases/tag/apawn-20261230)（[安装说明](docs/install.md)），支持 Apple Silicon / Intel、macOS 13+，无需编译；下方保留的上游下载、官网及发布说明指向原版，不包含这些定制。应用的手动更新入口也仍连接上游，更新会覆盖定制版。
 
 ```sh
 git clone https://github.com/apawn/open-contexts.git
 cd open-contexts
 swift test
-SIGNING_MODE=adhoc scripts/build-app.sh release
+scripts/build-app.sh release
 ```
+
+默认使用登录钥匙串里的 `OpenContexts Release Signing` 自签名证书和对应的私钥。没有证书时可显式执行 `SIGNING_MODE=adhoc scripts/build-app.sh release` 临时构建，更新后可能需要重新授权。
 
 构建产物：`dist/OpenContexts.app`。UI 自检需要图形登录会话，命令为 `dist/OpenContexts.app/Contents/MacOS/OpenContexts --ui-self-check`。
 
@@ -153,7 +155,7 @@ open dist/OpenContexts.app
 
 `--ui-self-check` requires a logged-in graphical session. It briefly creates and closes the sidebar and switcher without requesting Accessibility permission or installing global keyboard shortcuts.
 
-By default, `./scripts/build-app.sh` uses the sole Apple Development certificate in your keychain. If you have multiple certificates, set `CODE_SIGN_IDENTITY` to a certificate SHA-1 or full name. A stable development signature can reduce lost Accessibility permissions after rebuilding. Apple Development signing is still different from the Developer ID signing and Apple notarization needed for public distribution.
+Local builds default to the self-signed identity `OpenContexts Release Signing`. Pin its certificate fingerprint per checkout with `git config --local opencontexts.signingIdentity <SHA-1>`. An explicit `CODE_SIGN_IDENTITY` takes precedence. Use `SIGNING_MODE=development` for Apple Development or `SIGNING_MODE=developer-id` for Developer ID. Keep private keys and backup passwords out of Git.
 
 ## Data
 

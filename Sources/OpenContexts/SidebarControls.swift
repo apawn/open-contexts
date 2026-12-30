@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import OpenContextsCore
-import SpriteKit
 
 @MainActor
 final class KittyStickerPanel: NSPanel {
@@ -28,54 +27,23 @@ final class KittyDragHandle: NSView {
     var onDragBegan: (() -> Void)?
     var onDragChanged: ((CGPoint) -> Void)?
     var onDragEnded: (() -> Void)?
-    private let spriteView = SKView()
-    private let scene = SKScene(size: CGSize(width: 48, height: 48))
-    private let sticker = SKSpriteNode()
+    private static let motionKey = "ear-breeze"
+    private let sticker = CALayer()
     private var motionEnabled = false
     private var dragOrigin: CGPoint?
     private var dragging = false
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        if let url = L10n.resources?.url(forResource: "KittyHandle", withExtension: "png"),
-           let image = NSImage(contentsOf: url) {
-            sticker.texture = SKTexture(image: image)
-        }
-        sticker.size = scene.size
-        sticker.position = CGPoint(x: 24, y: 24)
-        sticker.warpGeometry = Self.earWarp(amount: 0)
-        scene.backgroundColor = .clear
-        scene.scaleMode = .resizeFill
-        scene.addChild(sticker)
-        spriteView.allowsTransparency = true
-        spriteView.preferredFramesPerSecond = 30
-        spriteView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(spriteView)
-        NSLayoutConstraint.activate([
-            spriteView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            spriteView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            spriteView.topAnchor.constraint(equalTo: topAnchor),
-            spriteView.bottomAnchor.constraint(equalTo: bottomAnchor)
-        ])
-        spriteView.presentScene(scene)
-        spriteView.isPaused = true
+        sticker.contents = StickerFrames.shared?.image(at: 0)
+        layer = sticker
+        wantsLayer = true
         setAccessibilityRole(.image)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(updateMotion),
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
     }
 
     required init?(coder: NSCoder) { nil }
-
-    private static func earWarp(amount: Float) -> SKWarpGeometryGrid {
-        let divisions = 24
-        let source = (0...divisions).flatMap { row in
-            (0...divisions).map { column in
-                SIMD2<Float>(Float(column) / Float(divisions), Float(row) / Float(divisions))
-            }
-        }
-        return SKWarpGeometryGrid(columns: divisions, rows: divisions, sourcePositions: source,
-                                 destinationPositions: source.map { KittyEarMotion.destination($0, amount: amount) })
-    }
 
     func setMotionEnabled(_ enabled: Bool) {
         guard motionEnabled != enabled else { return }
@@ -84,21 +52,10 @@ final class KittyDragHandle: NSView {
     }
 
     @objc private func updateMotion() {
-        sticker.removeAction(forKey: "ear-breeze")
-        sticker.warpGeometry = Self.earWarp(amount: 0)
-        let shouldAnimate = motionEnabled && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        spriteView.isPaused = !shouldAnimate
-        guard shouldAnimate else { return }
-        let times = (0...120).map { Double($0) * KittyEarMotion.cycleDuration / 120 }
-        let warps = times.map { Self.earWarp(amount: KittyEarMotion.amount(at: $0)) }
-        guard let breeze = SKAction.animate(withWarps: warps, times: times.map { NSNumber(value: $0) }) else { return }
-        // The sampled curve already eases naturally and meets smoothly at the loop boundary.
-        breeze.timingMode = .linear
-        sticker.run(.repeatForever(breeze), withKey: "ear-breeze")
-    }
-
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
+        sticker.removeAnimation(forKey: Self.motionKey)
+        guard motionEnabled, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let frames = StickerFrames.shared else { return }
+        sticker.add(frames.animation, forKey: Self.motionKey)
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -131,10 +88,35 @@ final class KittyDragHandle: NSView {
         }
     }
 
-    var hasSticker: Bool { sticker.texture != nil }
+    var hasSticker: Bool { sticker.contents != nil }
+
+    // Recreate both handles together, as happens when display parameters
+    // change on wake. Keep the test windows offscreen.
+    static func smokeDisplayRebuilds() -> Bool {
+        let shouldAnimate = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        for _ in 0..<50 {
+            let passed = autoreleasepool {
+                let handles = [KittyDragHandle(frame: .zero), KittyDragHandle(frame: .zero)]
+                let panels = handles.map { KittyStickerPanel(handle: $0) }
+                defer { panels.forEach { $0.close() } }
+                for enabled in [true, false, true, false] {
+                    for handle in handles {
+                        handle.setMotionEnabled(enabled)
+                        let playing = handle.layer?.animation(forKey: motionKey) != nil
+                        guard handle.hasSticker, playing == (enabled && shouldAnimate) else { return false }
+                    }
+                }
+                return true
+            }
+            if !passed { return false }
+        }
+        return true
+    }
 
     func smokeEarAnimationRendersLocally() -> Bool {
-        guard let stillData = snapshot()?.tiffRepresentation,
+        guard layer === sticker,
+              (sticker.animation(forKey: Self.motionKey) != nil) == !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+              let stillData = snapshot()?.tiffRepresentation,
               let movedData = snapshot(earAmount: -1)?.tiffRepresentation,
               let still = NSBitmapImageRep(data: stillData),
               let moved = NSBitmapImageRep(data: movedData),
@@ -151,13 +133,10 @@ final class KittyDragHandle: NSView {
         return changedPixels > 0
     }
 
-    /// Render only this app's sprite for UI-test snapshots, without capturing the desktop.
     func snapshot(earAmount: Float = 0) -> NSImage? {
-        let original = sticker.warpGeometry
-        sticker.warpGeometry = Self.earWarp(amount: earAmount)
-        defer { sticker.warpGeometry = original }
-        guard let image = spriteView.texture(from: scene, crop: CGRect(origin: .zero, size: scene.size))?.cgImage() else { return nil }
-        return NSImage(cgImage: image, size: scene.size)
+        guard let image = StickerFrames.shared?.image(at: earAmount) else { return nil }
+        let size = FloatingSidebarLayout.stickerSize
+        return NSImage(cgImage: image, size: NSSize(width: size, height: size))
     }
 }
 

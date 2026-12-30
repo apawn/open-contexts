@@ -6,8 +6,14 @@ configuration="${1:-release}"
 app_arch="${APP_ARCH:-native}"
 build_number="${BUILD_NUMBER:-1}"
 signing_mode_was_set="${SIGNING_MODE+x}"
-signing_mode="${SIGNING_MODE:-development}"
+signing_mode="${SIGNING_MODE:-self-signed}"
 requested_identity="${CODE_SIGN_IDENTITY:-}"
+
+# Pin the local certificate across rebuilds, even if another identity has
+# the same name. Explicit signing modes and identities remain available.
+if [[ "$signing_mode" == self-signed && -z "$requested_identity" ]]; then
+    requested_identity="$(git config --local --get opencontexts.signingIdentity 2>/dev/null || true)"
+fi
 
 if [[ "$configuration" != release && "$configuration" != debug ]]; then
     echo "Usage: $0 [release|debug]" >&2
@@ -105,7 +111,7 @@ else
     elif [[ $identity_count -eq 1 ]]; then
         signing_identity="${identity_hashes[1]}"
     elif [[ $identity_count -eq 0 ]]; then
-        echo "No $identity_description signing identity found. Set CODE_SIGN_IDENTITY to one installed certificate." >&2
+        echo "No $identity_description signing identity found. Install the certificate and private key, or explicitly set SIGNING_MODE=adhoc for a temporary build." >&2
         exit 1
     else
         echo "Multiple $identity_description signing identities found. Set CODE_SIGN_IDENTITY to the certificate SHA-1 or full name." >&2
